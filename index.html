@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Snake Game</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+/* ==========================
+   STYLES
+   ========================== */
+:root{
+  --bg:#071022; --panel:#0f1724; --accent:#39d353; --muted:#97a0b3;
+}
+* { box-sizing: border-box; font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif; }
+html,body { height:100%; margin:0; background: linear-gradient(180deg,#041025,#071022); color: #e8f0ff; }
+.app { width:1100px; max-width:98vw; margin:20px auto; display:grid; grid-template-columns:420px 1fr; gap:18px; padding:18px; border-radius:12px; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); box-shadow: 0 8px 40px rgba(2,6,23,0.6); }
+.panel { background: var(--panel); padding:16px; border-radius:10px; min-height:640px; display:flex; flex-direction:column; gap:12px; color:#dbe9ff; }
+.stage { background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005)); padding:16px; border-radius:10px; min-height:640px; display:flex; flex-direction:column; gap:12px; }
+h1 { margin:0; font-size:20px; }
+.muted { color: var(--muted); font-size:13px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.btn { background: linear-gradient(180deg,var(--accent), #1ea24b); border: none; color: #042007; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:700; }
+.btn.ghost { background: transparent; border: 1px solid rgba(255,255,255,0.06); color: #cfe8d1; }
+.big { padding:12px 16px; font-size:15px; border-radius:10px; background: linear-gradient(180deg,#2b90ff,#1466d6); color:white; }
+.mapList button { display:block; width:100%; text-align:left; margin:6px 0; padding:8px; border-radius:8px; border:none; cursor:pointer; background:#0e1724; color:#dbe9ff; }
+.hud { display:flex; justify-content:space-between; gap:10px; align-items:center; color:#e6eef8; font-weight:700; }
+.scoreBox { background: rgba(255,255,255,0.02); padding:8px 12px; border-radius:8px; }
+.canvasWrap { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; }
+#gameCanvas { background:#000; border-radius:6px; border:4px solid rgba(255,255,255,0.04); width:400px; height:400px; display:block; }
+
+/* Editor legend */
+.legend { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.legend .box { width:18px; height:18px; border-radius:3px; display:inline-block; }
+
+/* overlay/modal */
+.overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background: linear-gradient(rgba(2,6,23,0.6), rgba(2,6,23,0.6)); z-index:60; border-radius:8px; }
+.modal { background:#071022; padding:16px; border-radius:10px; color:#fff; min-width:320px; text-align:center; }
+
+/* color buttons */
+.colorRow { display:flex; gap:8px; align-items:center; margin-top:8px; }
+.color-btn { width:36px; height:28px; border-radius:6px; border:2px solid rgba(255,255,255,0.06); cursor:pointer; opacity:0.85; }
+.color-btn.selected { outline: 3px solid rgba(255,255,255,0.10); box-shadow: 0 10px 30px rgba(0,0,0,0.6); transform: translateY(-3px); opacity:1; }
+
+/* small */
+.small { font-size:13px; color:var(--muted); }
+.footer { margin-top:auto; font-size:12px; color:var(--muted); text-align:center; }
+
+/* toast */
+.toast { position:absolute; padding:8px 12px; background:rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.04); border-radius:8px; color:white; z-index:80; left:50%; transform:translateX(-50%); bottom:12px; }
+
+/* responsive */
+@media (max-width:980px) { .app { grid-template-columns: 1fr; } .hud { flex-direction:column; align-items:flex-start; } }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- LEFT: menu/panels -->
+  <div class="panel" id="leftPanel">
+    <h1>Snake Game</h1>
+    <div class="muted">Chọn difficulty → Play Preset / Create Map / 2 Players. Có editor, nhiều loại thức ăn, 3 lives, color pick, pause toggle.</div>
+
+    <div>
+      <div style="margin-top:8px; font-weight:800;">1) Difficulty</div>
+      <div class="row" id="difficultyRow">
+        <button class="btn" data-diff="easy">Easy</button>
+        <button class="btn ghost" data-diff="medium">Medium</button>
+        <button class="btn ghost" data-diff="hard">Hard</button>
+      </div>
+      <div class="small" style="margin-top:6px;">Current: <span id="curDifficulty">Medium</span></div>
+    </div>
+
+    <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:10px 0;" />
+
+    <div>
+      <div style="font-weight:800;">2) What do you want?</div>
+      <div class="row" style="margin-top:8px;">
+        <button class="big" id="btnCreate">Create Map</button>
+        <button class="big" id="btnPresets" style="background:linear-gradient(180deg,#ffb86c,#ff7a00);">Play Preset Maps</button>
+        <button class="big" id="btn2P" style="background:linear-gradient(180deg,#ff6b6b,#ff2e2e);">2 Players (Local)</button>
+      </div>
+      <div class="small" style="margin-top:6px;">Controls: P1 = Arrow keys · P2 = W A S D · P = Pause/Resume</div>
+    </div>
+
+    <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:10px 0;" />
+
+    <!-- Preset map selector -->
+    <div id="presetPanel" style="display:none;">
+      <div style="font-weight:800;">Choose preset map</div>
+      <div class="mapList" style="margin-top:8px;">
+        <button data-map="classic">Classic (no obstacles)</button>
+        <button data-map="desert">Desert 🌵</button>
+        <button data-map="forest">Forest 🌲</button>
+        <button data-map="maze">Maze 🌀</button>
+      </div>
+      <div style="margin-top:8px;" class="row">
+        <button class="btn" id="startPreset">Start Preset Game</button>
+        <button class="btn ghost" id="backFromPreset">Back</button>
+      </div>
+    </div>
+
+    <!-- Editor -->
+    <div id="editorPanel" style="display:none;">
+      <div style="font-weight:800;">Map Editor (20×20)</div>
+      <div class="small">Click ô để toggle obstacle. When done: Save or Start with this map.</div>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn" id="startFromEditor">Start Game With This Map</button>
+        <button class="btn ghost" id="saveMap">Save Map</button>
+        <button class="btn ghost" id="clearMap">Clear</button>
+        <button class="btn ghost" id="backFromEditor">Back</button>
+      </div>
+      <div style="margin-top:8px;">
+        <div class="legend">
+          <div><span class="box" style="background:rgba(255,255,255,0.04);border:1px dashed rgba(255,255,255,0.02)"></span> Empty</div>
+          <div><span class="box" style="background:#7a7a7a"></span> Obstacle</div>
+          <div><span class="box" style="background:#39d353"></span> Snake 1</div>
+          <div><span class="box" style="background:#ff9e4d"></span> Snake 2</div>
+          <div><span class="box" style="background:red"></span> Food</div>
+        </div>
+      </div>
+    </div>
+
+    <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:10px 0;" />
+
+    <div>
+      <div style="font-weight:800;">High Score</div>
+      <div class="small" id="highscoreInfo">—</div>
+    </div>
+
+    <div class="footer">Need anything else? Tell me and I’ll patch it instantly ❤️</div>
+  </div>
+
+  <!-- RIGHT: Stage -->
+  <div class="stage">
+    <div class="hud" style="width:100%;">
+      <div class="scoreBox playerBadge p1">P1 • Score: <span id="p1Score">0</span></div>
+      <div class="scoreBox">Map: <span id="hudMap">classic</span> • Best: <span id="hudBest">0</span></div>
+      <div id="p2Hud" style="display:none;" class="scoreBox playerBadge p2">P2 • Score: <span id="p2Score">0</span></div>
+    </div>
+
+    <div class="hud" style="width:100%;">
+      <div class="scoreBox">Lives P1: <span id="p1Lives">❤️❤️❤️</span></div>
+      <div class="scoreBox">Lives P2: <span id="p2Lives">❤️❤️❤️</span></div>
+    </div>
+
+    <div class="canvasWrap">
+      <div id="gameContainer" style="position:relative;">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn ghost" id="btnPause">Pause (P)</button>
+        <button class="btn ghost" id="btnRestart">Restart (R)</button>
+        <button class="btn ghost" id="btnShowMenu">Show Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Color modal -->
+<div id="colorModal" class="overlay" style="display:none;">
+  <div class="modal">
+    <h3>Choose skin colors</h3>
+    <div style="text-align:left;margin-top:8px;">
+      <div><strong>Player 1 (Arrows)</strong></div>
+      <div id="p1ColorRow" class="colorRow">
+        <button class="color-btn" style="background:#39d353" data-color="#39d353"></button>
+        <button class="color-btn" style="background:#2b90ff" data-color="#2b90ff"></button>
+        <button class="color-btn" style="background:#ff9e4d" data-color="#ff9e4d"></button>
+        <button class="color-btn" style="background:#ffd24d" data-color="#ffd24d"></button>
+        <button class="color-btn" style="background:#ff6fa7" data-color="#ff6fa7"></button>
+      </div>
+
+      <div style="margin-top:8px;"><strong>Player 2 (WASD)</strong></div>
+      <div id="p2ColorRow" class="colorRow">
+        <button class="color-btn" style="background:#39d353" data-color="#39d353"></button>
+        <button class="color-btn" style="background:#2b90ff" data-color="#2b90ff"></button>
+        <button class="color-btn" style="background:#ff9e4d" data-color="#ff9e4d"></button>
+        <button class="color-btn" style="background:#ffd24d" data-color="#ffd24d"></button>
+        <button class="color-btn" style="background:#ff6fa7" data-color="#ff6fa7"></button>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <button class="btn" id="confirmColors">Confirm & Choose Map</button>
+      <button class="btn ghost" id="cancelColors">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- JS: entire game logic -->
+<script>
+/* =========================================
+   Snake — Full Final (Fixed)
+   - Keep tidy, all handlers bound safely.
+   - startMode controls whether the "Start Preset" launches single or 2-player.
+   - Editor works (click to toggle).
+   - Color buttons highlight via .selected class.
+   - P toggles pause/resume.
+   ========================================= */
+
+/* ---------- Basic constants & DOM ---------- */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const box = 20, gridSize = 20;
+const difficultyRow = document.getElementById('difficultyRow');
+const curDifficulty = document.getElementById('curDifficulty');
+const btnCreate = document.getElementById('btnCreate');
+const btnPresets = document.getElementById('btnPresets');
+const btn2P = document.getElementById('btn2P');
+const presetPanel = document.getElementById('presetPanel');
+const editorPanel = document.getElementById('editorPanel');
+const startPresetBtn = document.getElementById('startPreset');
+const backFromPreset = document.getElementById('backFromPreset');
+const startFromEditor = document.getElementById('startFromEditor');
+const backFromEditor = document.getElementById('backFromEditor');
+const saveMapBtn = document.getElementById('saveMap');
+const clearMapBtn = document.getElementById('clearMap');
+
+const p1ScoreEl = document.getElementById('p1Score');
+const p2ScoreEl = document.getElementById('p2Score');
+const p1LivesEl = document.getElementById('p1Lives');
+const p2LivesEl = document.getElementById('p2Lives');
+const p2Hud = document.getElementById('p2Hud');
+const hudMapEl = document.getElementById('hudMap');
+const hudBestEl = document.getElementById('hudBest');
+const highscoreInfo = document.getElementById('highscoreInfo');
+
+const btnPause = document.getElementById('btnPause');
+const btnRestart = document.getElementById('btnRestart');
+const btnShowMenu = document.getElementById('btnShowMenu');
+
+const colorModal = document.getElementById('colorModal');
+const p1ColorRow = document.getElementById('p1ColorRow');
+const p2ColorRow = document.getElementById('p2ColorRow');
+const confirmColorsBtn = document.getElementById('confirmColors');
+const cancelColorsBtn = document.getElementById('cancelColors');
+
+const gameContainer = document.getElementById('gameContainer');
+
+/* ---------- Game state ---------- */
+let difficulty = 'medium';
+const speedMap = { easy:150, medium:100, hard:70 };
+let baseDelay = speedMap[difficulty], delay = baseDelay;
+let gameInterval = null;
+let paused = false;
+
+// preset maps
+const presetMaps = {
+  classic: [],
+  desert: [{x:5*box,y:5*box},{x:6*box,y:5*box},{x:5*box,y:6*box},{x:15*box,y:15*box}],
+  forest: [{x:3*box,y:8*box},{x:4*box,y:8*box},{x:7*box,y:12*box},{x:8*box,y:12*box},{x:9*box,y:12*box}],
+  maze: [...Array.from({length:8},(_,i)=>({x:(5+i)*box,y:5*box})), ...Array.from({length:8},(_,i)=>({x:(5+i)*box,y:15*box})), ...Array.from({length:4},(_,i)=>({x:12*box,y:(8+i)*box}))]
+};
+
+let obstacles = [];
+let snake1 = [], snake2 = [];
+let dir1 = 'RIGHT', dir2 = 'LEFT';
+let food = null;
+let p1Lives = 3, p2Lives = 3;
+let invuln1 = false, invuln2 = false;
+let speedTimeoutId = null;
+let usingCustomMap = false;
+let currentMapName = 'classic';
+
+// per-player score & colors
+let p1Score = 0, p2Score = 0;
+let p1Color = '#39d353', p2Color = '#ff9e4d';
+let selectedP1Color = null, selectedP2Color = null;
+let isTwoPlayersMode = false;
+
+// editor storage
+let editorSet = new Set();
+try {
+  const saved = localStorage.getItem('snake_custom_map');
+  if (saved) JSON.parse(saved).forEach(s => editorSet.add(s));
+} catch(e){ console.warn('load custom map failed', e); }
+
+// startMode controls what startPreset does: 'single' or '2p' or 'editor'
+let startMode = 'single'; // default
+
+/* ---------- Utility functions ---------- */
+function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+function heartsDisplay(n){ const full='❤️', empty='🤍'; let s=''; for (let i=0;i<3;i++) s += (i<n?full:empty); return s; }
+function showToast(text, timeout=900){
+  const t = document.createElement('div'); t.className='toast'; t.textContent = text;
+  gameContainer.appendChild(t);
+  setTimeout(()=>t.remove(), timeout);
+}
+function shadeColor(hex, percent) {
+  if (!hex) return '#000';
+  const f = hex.replace('#','');
+  const r = parseInt(f.substring(0,2),16), g = parseInt(f.substring(2,4),16), b = parseInt(f.substring(4,6),16);
+  const t = percent < 0 ? 0 : 255; const p = Math.abs(percent)/100;
+  const R = Math.round((t - r) * p) + r;
+  const G = Math.round((t - g) * p) + g;
+  const B = Math.round((t - b) * p) + b;
+  return '#' + (R.toString(16).padStart(2,'0')) + (G.toString(16).padStart(2,'0')) + (B.toString(16).padStart(2,'0'));
+}
+
+/* ---------- Persisted highscore helpers ---------- */
+function highScoreKey(mapName, diff){ return `snake_high_${mapName}_${diff}`; }
+function getHighScoreFor(mapName, diff){ return Number(localStorage.getItem(highScoreKey(mapName,diff)) || 0); }
+function setHighScoreFor(mapName, diff, val){ localStorage.setItem(highScoreKey(mapName,diff), String(val)); }
+
+/* ---------- UI wiring: difficulty, modes ---------- */
+// difficulty UI
+difficultyRow.querySelectorAll('button').forEach(b => {
+  b.addEventListener('click', () => {
+    difficulty = b.dataset.diff;
+    difficultyRow.querySelectorAll('button').forEach(x => x.className = (x.dataset.diff === difficulty) ? 'btn' : 'btn ghost');
+    curDifficulty.textContent = capitalize(difficulty);
+    baseDelay = speedMap[difficulty];
+    delay = baseDelay;
+    updateHUD();
+  });
+});
+
+// modes
+btnCreate.addEventListener('click', () => {
+  showEditor();
+  startMode = 'editor';
+});
+btnPresets.addEventListener('click', () => {
+  showPresetSelector();
+  startMode = 'single';
+});
+btn2P.addEventListener('click', () => {
+  openColorSelectionFor2P();
+  startMode = '2p'; // will be used by Start Preset after confirm colors
+});
+
+/* ---------- Preset map buttons: safe binding ---------- */
+function setupPresetButtons(){
+  // ensure we attach handlers and visual selection
+  const mapButtons = document.querySelectorAll('.mapList button');
+  mapButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      // remove outlines
+      mapButtons.forEach(x => x.style.outline = 'none');
+      btn.style.outline = '3px solid rgba(255,255,255,0.06)';
+      currentMapName = btn.dataset.map;
+      // reflect in HUD quickly
+      hudMapEl.textContent = currentMapName;
+      updateHUD();
+    });
+  });
+}
+setupPresetButtons();
+
+/* startPreset: use startMode to decide single vs 2p */
+startPresetBtn.addEventListener('click', ()=> {
+  if (startMode === '2p') {
+    usingCustomMap = false;
+    obstacles = presetMaps[currentMapName].slice();
+    startGame(true);
+  } else {
+    usingCustomMap = false;
+    obstacles = presetMaps[currentMapName].slice();
+    startGame(false);
+  }
+});
+backFromPreset.addEventListener('click', ()=> { presetPanel.style.display = 'none'; });
+
+/* ---------- Editor handlers ---------- */
+startFromEditor.addEventListener('click', ()=> {
+  // When starting from editor we default to single player, unless you explicitly want 2p later.
+  usingCustomMap = true;
+  obstacles = [...editorSet].map(s => { const [x,y] = s.split(':').map(Number); return {x:x*box, y:y*box}; });
+  currentMapName = 'custom';
+  startMode = 'single';
+  startGame(false);
+});
+backFromEditor.addEventListener('click', ()=> { editorPanel.style.display = 'none'; });
+
+saveMapBtn.addEventListener('click', ()=> {
+  localStorage.setItem('snake_custom_map', JSON.stringify([...editorSet]));
+  alert('Saved map to localStorage (key: snake_custom_map).');
+});
+clearMapBtn.addEventListener('click', ()=> {
+  if (confirm('Clear map?')) { editorSet.clear(); drawEditorGrid(); }
+});
+
+/* canvas click toggles obstacle only when editor open */
+canvas.addEventListener('click', (ev) => {
+  if (editorPanel.style.display === 'block') {
+    const rect = canvas.getBoundingClientRect();
+    const cx = ev.clientX - rect.left;
+    const cy = ev.clientY - rect.top;
+    const gx = Math.floor(cx / box);
+    const gy = Math.floor(cy / box);
+    if (gx >= 0 && gx < gridSize && gy >= 0 && gy < gridSize) {
+      const key = gx + ':' + gy;
+      if (editorSet.has(key)) editorSet.delete(key); else editorSet.add(key);
+      drawEditorGrid();
+    }
+  }
+});
+
+/* ---------- Color selection for 2P ---------- */
+function openColorSelectionFor2P(){
+  // reset
+  selectedP1Color = null; selectedP2Color = null;
+  // remove previous selected class
+  document.querySelectorAll('#p1ColorRow .color-btn').forEach(b => b.classList.remove('selected'));
+  document.querySelectorAll('#p2ColorRow .color-btn').forEach(b => b.classList.remove('selected'));
+  // set click handlers
+  document.querySelectorAll('#p1ColorRow .color-btn').forEach(btn => {
+    btn.onclick = () => {
+      selectedP1Color = btn.dataset.color;
+      document.querySelectorAll('#p1ColorRow .color-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    };
+  });
+  document.querySelectorAll('#p2ColorRow .color-btn').forEach(btn => {
+    btn.onclick = () => {
+      selectedP2Color = btn.dataset.color;
+      document.querySelectorAll('#p2ColorRow .color-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    };
+  });
+
+  confirmColorsBtn.onclick = () => {
+    if (!selectedP1Color || !selectedP2Color) { alert('Chọn màu cho cả 2 người nhé!'); return; }
+    // allow same color but warn
+    if (selectedP1Color === selectedP2Color) {
+      if (!confirm('Hai người chọn cùng màu — tiếp tục?')) return;
+    }
+    p1Color = selectedP1Color; p2Color = selectedP2Color;
+    colorModal.style.display = 'none';
+    // show preset map selector so user picks map for 2P
+    showPresetSelector();
+    presetPanel.style.display = 'block';
+    // startMode already set to '2p'
+  };
+  cancelColorsBtn.onclick = () => {
+    colorModal.style.display = 'none';
+  };
+
+  colorModal.style.display = 'flex';
+}
+
+/* ---------- Editor drawing ---------- */
+function drawEditorGrid(){
+  // clear canvas and draw 20x20 grid (used both by editor and default UI)
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  for (let gx=0; gx<gridSize; gx++){
+    for (let gy=0; gy<gridSize; gy++){
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      ctx.fillRect(gx*box, gy*box, box-1, box-1);
+    }
+  }
+  // draw saved obstacles (editorSet)
+  editorSet.forEach(s => {
+    const [ex,ey] = s.split(':').map(Number);
+    ctx.fillStyle = '#7a7a7a';
+    ctx.fillRect(ex*box, ey*box, box-1, box-1);
+  });
+}
+
+/* ---------- Food spawn & rules ---------- */
+function spawnFood(){
+  const attempts = 2000;
+  for (let i=0;i<attempts;i++){
+    const fx = Math.floor(Math.random()*gridSize)*box;
+    const fy = Math.floor(Math.random()*gridSize)*box;
+    if (!isCellFreeForFood(fx,fy)) continue;
+    const r = Math.random();
+    let type = 'red';
+    if (r < 0.60) type = 'red';
+    else if (r < 0.70) type = 'gold';
+    else if (r < 0.88) type = 'purple';
+    else type = 'green';
+    food = { x: fx, y: fy, type };
+    return;
+  }
+  // fallback
+  food = { x: 0, y: 0, type: 'red' };
+}
+
+function isCellFreeForFood(x,y){
+  if (obstacles.some(o => o.x===x && o.y===y)) return false;
+  if (snake1.some(s => s.x===x && s.y===y)) return false;
+  if (snake2.some(s => s.x===x && s.y===y)) return false;
+  return true;
+}
+
+/* ---------- Start / Reset game ---------- */
+function startGame(isTwoPlayers){
+  isTwoPlayersMode = !!isTwoPlayers;
+  startMode = isTwoPlayers ? '2p' : 'single';
+  resetCommon();
+  if (!isTwoPlayersMode){
+    snake1 = [{x:9*box,y:10*box},{x:8*box,y:10*box},{x:7*box,y:10*box}];
+    snake2 = [];
+    dir1 = 'RIGHT'; dir2 = 'LEFT';
+  } else {
+    snake1 = [{x:6*box,y:10*box},{x:5*box,y:10*box},{x:4*box,y:10*box}];
+    snake2 = [{x:14*box,y:10*box},{x:15*box,y:10*box},{x:16*box,y:10*box}];
+    dir1 = 'RIGHT'; dir2 = 'LEFT';
+  }
+  if (!usingCustomMap) obstacles = presetMaps[currentMapName].slice();
+  spawnFood();
+  updateHUD();
+  if (gameInterval) clearInterval(gameInterval);
+  delay = baseDelay;
+  gameInterval = setInterval(loop, delay);
+  draw();
+  // HUD visibility
+  p2Hud.style.display = isTwoPlayersMode ? 'block' : 'none';
+  // ensure p2 lives box displays only when 2P
+  document.getElementById('p2Lives').parentElement.style.display = isTwoPlayersMode ? 'block' : 'none';
+}
+
+/* restart from preset/editor wrappers */
+function startSingleFromPreset(){ usingCustomMap=false; obstacles = presetMaps[currentMapName].slice(); startGame(false); }
+function startSingleFromEditor(){ usingCustomMap=true; obstacles = [...editorSet].map(s=>{ const [x,y]=s.split(':').map(Number); return {x:x*box,y:y*box}; }); currentMapName='custom'; startGame(false); }
+
+/* ---------- Main loop ---------- */
+function loop(){
+  if (!gameInterval) return;
+  if (snake1.length>0) moveSnake(snake1, dir1);
+  if (snake2.length>0) moveSnake(snake2, dir2);
+
+  // head-on detection (special rule: head-on => draw this tick no life lost)
+  if (snake1.length>0 && snake2.length>0 && snake1[0].x===snake2[0].x && snake1[0].y===snake2[0].y){
+    showToast('Head-on — draw this tick');
+    // skip penalty checks for head-other collisions that would come from head overlap
+  } else {
+    // check collisions for each player separately
+    if (snake1.length>0 && checkCollisionForSnake(snake1, snake2, 1)) handlePlayerHit(1);
+    if (snake2.length>0 && checkCollisionForSnake(snake2, snake1, 2)) handlePlayerHit(2);
+  }
+
+  // apples per snake
+  if (snake1.length>0) checkAppleForSnake(snake1, 1);
+  if (snake2.length>0) checkAppleForSnake(snake2, 2);
+
+  updateHUD();
+  draw();
+}
+
+/* ---------- Movement & Eating ---------- */
+function moveSnake(snake, dir){
+  for (let i=snake.length-1;i>0;i--){
+    snake[i].x = snake[i-1].x; snake[i].y = snake[i-1].y;
+  }
+  const head = snake[0];
+  if (dir === 'LEFT') head.x -= box;
+  if (dir === 'RIGHT') head.x += box;
+  if (dir === 'UP') head.y -= box;
+  if (dir === 'DOWN') head.y += box;
+}
+
+function checkAppleForSnake(snake, playerNum){
+  if (!food) return;
+  if (snake[0].x === food.x && snake[0].y === food.y){
+    applyFoodEffect(food.type, playerNum);
+    const tail = snake[snake.length-1];
+    snake.push({x:tail.x, y:tail.y});
+    spawnFood();
+  }
+}
+
+/* apply food effect */
+function applyFoodEffect(type, playerNum){
+  if (type === 'red'){
+    if (playerNum === 1) { p1Score += 1; showToast('P1 +1'); }
+    else { p2Score += 1; showToast('P2 +1'); }
+  } else if (type === 'gold'){
+    if (playerNum === 1) { p1Score += 3; showToast('P1 +3 ⭐'); }
+    else { p2Score += 3; showToast('P2 +3 ⭐'); }
+  } else if (type === 'purple'){
+    showToast('Speed Boost ⚡');
+    applySpeedBoost();
+  } else if (type === 'green'){
+    if (playerNum === 1){
+      if (p1Lives < 3) { p1Lives++; updateHUD(); showToast('P1 healed +1'); } else showToast('P1 full HP');
+    } else {
+      if (p2Lives < 3) { p2Lives++; updateHUD(); showToast('P2 healed +1'); } else showToast('P2 full HP');
+    }
+  }
+}
+
+/* ---------- Speed boost ---------- */
+function applySpeedBoost(){
+  if (speedTimeoutId) clearTimeout(speedTimeoutId);
+  delay = Math.max(30, Math.round(baseDelay * 0.7));
+  restartIntervalWithDelay();
+  speedTimeoutId = setTimeout(()=>{
+    delay = baseDelay;
+    restartIntervalWithDelay();
+    speedTimeoutId = null;
+    showToast('Speed back');
+  }, 5000);
+}
+
+/* ---------- Collision checks & hit handling ---------- */
+function checkCollisionForSnake(snakeA, otherSnake, playerNum){
+  const head = snakeA[0];
+  // boundary
+  if (head.x < 0 || head.x >= gridSize*box || head.y < 0 || head.y >= gridSize*box) return true;
+  // self
+  for (let i=1;i<snakeA.length;i++) if (head.x===snakeA[i].x && head.y===snakeA[i].y) return true;
+  // obstacle
+  if (obstacles.some(o => o.x===head.x && o.y===head.y)) return true;
+  // head hits other body (excluding other's head)
+  for (let i=1;i<otherSnake.length;i++) if (head.x===otherSnake[i].x && head.y===otherSnake[i].y) return true;
+  return false;
+}
+
+function handlePlayerHit(playerNum){
+  if (playerNum === 1){
+    if (invuln1) return;
+    p1Lives--; updateHUD();
+    if (p1Lives <= 0) { finishMatch('p2'); return; }
+    invuln1 = true;
+    showToast('P1 lost 1 life');
+    clearInterval(gameInterval);
+    setTimeout(()=>{
+      snake1 = [{x:6*box,y:10*box},{x:5*box,y:10*box},{x:4*box,y:10*box}];
+      dir1 = 'RIGHT';
+      if (!isCellFreeForFood(food.x,food.y)) spawnFood();
+      setTimeout(()=>{ invuln1 = false; }, 900);
+      restartIntervalWithDelay();
+    }, 600);
+  } else {
+    if (invuln2) return;
+    p2Lives--; updateHUD();
+    if (p2Lives <= 0) { finishMatch('p1'); return; }
+    invuln2 = true;
+    showToast('P2 lost 1 life');
+    clearInterval(gameInterval);
+    setTimeout(()=>{
+      snake2 = [{x:14*box,y:10*box},{x:15*box,y:10*box},{x:16*box,y:10*box}];
+      dir2 = 'LEFT';
+      if (!isCellFreeForFood(food.x,food.y)) spawnFood();
+      setTimeout(()=>{ invuln2 = false; }, 900);
+      restartIntervalWithDelay();
+    }, 600);
+  }
+}
+
+/* ---------- Finish match ---------- */
+function finishMatch(winner){
+  clearInterval(gameInterval);
+  const overlay = document.createElement('div'); overlay.className = 'overlay';
+  let title = 'Match Over', msg = '';
+  if (winner === 'p1') msg = 'Player 1 wins!';
+  else if (winner === 'p2') msg = 'Player 2 wins!';
+  else msg = 'Draw!';
+  overlay.innerHTML = `<div class="modal"><h2>${title}</h2><p style="font-size:18px">${msg}</p>
+    <p style="margin-top:8px;"><strong>P1 Score:</strong> ${p1Score} — <strong>P2 Score:</strong> ${p2Score}</p>
+    <div style="margin-top:12px;"><button class="btn" id="modalRestart">Play Again</button> <button class="btn ghost" id="modalMenu">Menu</button></div></div>`;
+  gameContainer.appendChild(overlay);
+  document.getElementById('modalRestart').addEventListener('click', ()=>{
+    overlay.remove();
+    // restart 2-player flow if was 2p
+    if (startMode === '2p') startGame(true); else startGame(false);
+  });
+  document.getElementById('modalMenu').addEventListener('click', ()=>{
+    overlay.remove();
+    showMenu();
+  });
+}
+
+/* ---------- Draw render ---------- */
+function draw(){
+  // clear
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // obstacles
+  for (const ob of obstacles){
+    ctx.fillStyle = (currentMapName === 'desert' ? '#d9b44a' : currentMapName === 'forest' ? '#1f7a3a' : '#7a7a7a');
+    ctx.fillRect(ob.x, ob.y, box-1, box-1);
+  }
+
+  // snake1
+  for (let i=snake1.length-1;i>=0;i--){
+    const s = snake1[i];
+    ctx.fillStyle = (i===0 ? shadeColor(p1Color, -10) : p1Color);
+    ctx.globalAlpha = (invuln1 && i===0) ? 0.5 : 1;
+    ctx.fillRect(s.x, s.y, box-1, box-1);
+  }
+  // snake2
+  for (let i=snake2.length-1;i>=0;i--){
+    const s = snake2[i];
+    ctx.fillStyle = (i===0 ? shadeColor(p2Color, -10) : p2Color);
+    ctx.globalAlpha = (invuln2 && i===0) ? 0.5 : 1;
+    ctx.fillRect(s.x, s.y, box-1, box-1);
+  }
+  ctx.globalAlpha = 1;
+
+  // food
+  if (food){
+    if (food.type === 'red') ctx.fillStyle = '#ff4d4d';
+    else if (food.type === 'gold') ctx.fillStyle = '#ffd24d';
+    else if (food.type === 'purple') ctx.fillStyle = '#b57cf7';
+    else if (food.type === 'green') ctx.fillStyle = '#4dd68a';
+    ctx.fillRect(food.x, food.y, box-1, box-1);
+  }
+
+  // grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.02)';
+  for (let gx=0; gx<=gridSize; gx++){
+    ctx.beginPath(); ctx.moveTo(gx*box,0); ctx.lineTo(gx*box,gridSize*box); ctx.stroke();
+  }
+  for (let gy=0; gy<=gridSize; gy++){
+    ctx.beginPath(); ctx.moveTo(0,gy*box); ctx.lineTo(gridSize*box,gy*box); ctx.stroke();
+  }
+}
+
+/* ---------- Input handling ---------- */
+document.addEventListener('keydown', (e) => {
+  // P toggle pause/resume
+  if (e.key === 'p' || e.key === 'P') { togglePause(); return; }
+  if (e.key === 'r' || e.key === 'R') { restartGame(); return; }
+
+  // P1 arrows
+  if ((e.key === 'ArrowLeft' || e.key === 'Left') && dir1 !== 'RIGHT') dir1 = 'LEFT';
+  else if ((e.key === 'ArrowRight' || e.key === 'Right') && dir1 !== 'LEFT') dir1 = 'RIGHT';
+  else if ((e.key === 'ArrowUp' || e.key === 'Up') && dir1 !== 'DOWN') dir1 = 'UP';
+  else if ((e.key === 'ArrowDown' || e.key === 'Down') && dir1 !== 'UP') dir1 = 'DOWN';
+
+  // P2 WASD (only when two-player mode)
+  if (isTwoPlayersMode){
+    if ((e.key === 'a' || e.key === 'A') && dir2 !== 'RIGHT') dir2 = 'LEFT';
+    else if ((e.key === 'd' || e.key === 'D') && dir2 !== 'LEFT') dir2 = 'RIGHT';
+    else if ((e.key === 'w' || e.key === 'W') && dir2 !== 'DOWN') dir2 = 'UP';
+    else if ((e.key === 's' || e.key === 'S') && dir2 !== 'UP') dir2 = 'DOWN';
+  }
+});
+
+/* ---------- Pause / resume / restart ---------- */
+btnPause.addEventListener('click', togglePause);
+btnRestart.addEventListener('click', restartGame);
+btnShowMenu.addEventListener('click', showMenu);
+
+function togglePause(){
+  if (!gameInterval) return;
+  paused = !paused;
+  if (paused){
+    clearInterval(gameInterval);
+    gameInterval = null;
+    showToast('Paused');
+  } else {
+    restartIntervalWithDelay();
+    showToast('Resumed');
+  }
+}
+
+function restartIntervalWithDelay(){
+  if (gameInterval) clearInterval(gameInterval);
+  gameInterval = setInterval(loop, delay);
+}
+
+function restartGame(){
+  if (!usingCustomMap) obstacles = presetMaps[currentMapName].slice();
+  startGame(isTwoPlayersMode);
+}
+
+/* ---------- HUD ---------- */
+function updateHUD(){
+  p1ScoreEl.textContent = p1Score;
+  p2ScoreEl.textContent = p2Score;
+  p1LivesEl.textContent = heartsDisplay(p1Lives);
+  p2LivesEl.textContent = heartsDisplay(p2Lives);
+  hudMapEl.textContent = currentMapName;
+  hudBestEl.textContent = getHighScoreFor(currentMapName, difficulty);
+  highscoreInfo.textContent = `Map: ${currentMapName || '—'} · Difficulty: ${capitalize(difficulty)}`;
+  p2Hud.style.display = isTwoPlayersMode ? 'block' : 'none';
+  document.getElementById('p2Lives').parentElement.style.display = isTwoPlayersMode ? 'block' : 'none';
+}
+
+/* ---------- Reset common ---------- */
+function resetCommon(){
+  p1Score = 0; p2Score = 0;
+  p1Lives = 3; p2Lives = 3;
+  invuln1 = false; invuln2 = false;
+  spawnFood();
+  updateHUD();
+  // remove overlays if any
+  Array.from(document.querySelectorAll('.overlay')).forEach(o => o.remove());
+}
+
+/* ---------- Menu helpers ---------- */
+function showPresetSelector(){
+  presetPanel.style.display = 'block';
+  editorPanel.style.display = 'none';
+  // visually select current map button if none selected
+  const mapButtons = document.querySelectorAll('.mapList button');
+  mapButtons.forEach(b => {
+    if (b.dataset.map === currentMapName) b.style.outline = '3px solid rgba(255,255,255,0.06)';
+    else b.style.outline = 'none';
+  });
+}
+function showEditor(){
+  editorPanel.style.display = 'block';
+  presetPanel.style.display = 'none';
+  drawEditorGrid();
+}
+function showMenu(){
+  if (gameInterval) clearInterval(gameInterval);
+  gameInterval = null;
+  editorPanel.style.display = 'none';
+  presetPanel.style.display = 'none';
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  updateHUD();
+}
+
+/* ---------- init on load ---------- */
+(function init(){
+  // set default difficulty button visuals
+  difficultyRow.querySelectorAll('button').forEach(x => {
+    if (x.dataset.diff === difficulty) x.className = 'btn';
+    else x.className = 'btn ghost';
+  });
+  curDifficulty.textContent = capitalize(difficulty);
+  currentMapName = 'classic';
+  drawEditorGrid();
+  updateHUD();
+  // small sample draw
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#39d353'; ctx.fillRect(9*box,10*box,box-1,box-1);
+  ctx.fillStyle = '#ff4d4d'; ctx.fillRect(5*box,5*box,box-1,box-1);
+})();
+
+</script>
+</body>
+</html>
